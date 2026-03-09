@@ -1,0 +1,786 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>교회 건물 3D 설계도</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@300;400;700;900&display=swap');
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { background: #0a0e1a; font-family: 'Noto Sans KR', sans-serif; overflow: hidden; }
+
+  #canvas { display: block; width: 100vw; height: 100vh; }
+
+  #ui {
+    position: fixed; top: 0; left: 0; right: 0; bottom: 0;
+    pointer-events: none; z-index: 10;
+  }
+
+  #title-panel {
+    position: fixed; top: 20px; left: 50%; transform: translateX(-50%);
+    background: linear-gradient(135deg, rgba(15,25,50,0.95), rgba(30,50,90,0.95));
+    border: 1px solid rgba(100,160,255,0.4);
+    border-radius: 12px; padding: 14px 32px; text-align: center;
+    backdrop-filter: blur(12px);
+    box-shadow: 0 0 40px rgba(60,120,255,0.2);
+  }
+  #title-panel h1 {
+    font-size: 20px; font-weight: 900; color: #fff;
+    letter-spacing: 3px; text-shadow: 0 0 20px rgba(100,180,255,0.8);
+  }
+  #title-panel p {
+    font-size: 12px; color: rgba(150,200,255,0.7); margin-top: 3px; letter-spacing: 1px;
+  }
+
+  #floor-panel {
+    position: fixed; right: 20px; top: 50%; transform: translateY(-50%);
+    display: flex; flex-direction: column; gap: 8px;
+    pointer-events: all;
+  }
+  .floor-btn {
+    background: rgba(15,25,50,0.9); border: 1px solid rgba(100,160,255,0.3);
+    border-radius: 10px; padding: 12px 16px; cursor: pointer;
+    color: #aac4ff; font-family: 'Noto Sans KR', sans-serif;
+    font-size: 12px; text-align: center; transition: all 0.3s;
+    backdrop-filter: blur(8px); min-width: 110px;
+  }
+  .floor-btn:hover, .floor-btn.active {
+    background: rgba(50,100,200,0.8);
+    border-color: rgba(100,200,255,0.8);
+    color: #fff; transform: translateX(-4px);
+    box-shadow: 0 0 20px rgba(60,150,255,0.4);
+  }
+  .floor-btn .floor-name { font-weight: 700; font-size: 13px; }
+  .floor-btn .floor-desc { font-size: 10px; opacity: 0.7; margin-top: 2px; }
+
+  #controls {
+    position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%);
+    display: flex; gap: 10px; pointer-events: all;
+  }
+  .ctrl-btn {
+    background: rgba(15,25,50,0.9); border: 1px solid rgba(100,160,255,0.3);
+    border-radius: 8px; padding: 10px 18px; cursor: pointer;
+    color: #aac4ff; font-family: 'Noto Sans KR', sans-serif;
+    font-size: 12px; transition: all 0.3s; backdrop-filter: blur(8px);
+  }
+  .ctrl-btn:hover { background: rgba(50,100,200,0.8); color: #fff; }
+
+  #info-panel {
+    position: fixed; left: 20px; top: 50%; transform: translateY(-50%);
+    background: rgba(10,18,40,0.92); border: 1px solid rgba(100,160,255,0.3);
+    border-radius: 12px; padding: 18px; backdrop-filter: blur(12px);
+    min-width: 180px;
+  }
+  #info-panel h3 { color: #7ab3ff; font-size: 13px; margin-bottom: 10px; letter-spacing: 1px; }
+  .info-item { display: flex; justify-content: space-between; margin-bottom: 6px; }
+  .info-label { color: rgba(150,200,255,0.6); font-size: 11px; }
+  .info-value { color: #fff; font-size: 11px; font-weight: 700; }
+
+  #floor-info {
+    position: fixed; bottom: 80px; left: 50%; transform: translateX(-50%);
+    background: rgba(10,18,40,0.95); border: 1px solid rgba(100,160,255,0.4);
+    border-radius: 10px; padding: 12px 24px; text-align: center;
+    backdrop-filter: blur(12px); transition: all 0.5s;
+    box-shadow: 0 0 30px rgba(60,120,255,0.15);
+  }
+  #floor-info h2 { color: #7ab3ff; font-size: 16px; font-weight: 900; }
+  #floor-info p { color: rgba(180,210,255,0.8); font-size: 12px; margin-top: 4px; }
+
+  #loading {
+    position: fixed; inset: 0; background: #0a0e1a;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    z-index: 100;
+  }
+  #loading h2 { color: #7ab3ff; font-size: 24px; font-weight: 900; letter-spacing: 4px; margin-bottom: 20px; }
+  #loading-bar { width: 300px; height: 4px; background: rgba(100,160,255,0.2); border-radius: 2px; overflow: hidden; }
+  #loading-fill { height: 100%; background: linear-gradient(90deg, #3a7fff, #7ab3ff); border-radius: 2px; animation: load 1.5s ease forwards; }
+  @keyframes load { from { width: 0; } to { width: 100%; } }
+</style>
+</head>
+<body>
+
+<div id="loading">
+  <h2>⛪ 교회 건물 설계도</h2>
+  <div id="loading-bar"><div id="loading-fill"></div></div>
+  <p style="color:rgba(150,200,255,0.6); margin-top:12px; font-size:13px;">3D 모델 생성 중...</p>
+</div>
+
+<canvas id="canvas"></canvas>
+
+<div id="ui">
+  <div id="title-panel">
+    <h1>⛪ 교회 건물 3D 설계도</h1>
+    <p>700평 부지 · 지하 2층 ~ 지상 4층 · 총 6개층</p>
+  </div>
+
+  <div id="info-panel">
+    <h3>📐 건물 규모</h3>
+    <div class="info-item"><span class="info-label">부지면적</span><span class="info-value">700평</span></div>
+    <div class="info-item"><span class="info-label">지하층</span><span class="info-value">2개층</span></div>
+    <div class="info-item"><span class="info-label">지상층</span><span class="info-value">4개층</span></div>
+    <div class="info-item"><span class="info-label">건물높이</span><span class="info-value">약 22m</span></div>
+    <div class="info-item"><span class="info-label">연면적</span><span class="info-value">약 4,200평</span></div>
+    <hr style="border-color:rgba(100,160,255,0.2); margin:8px 0;">
+    <h3>🖱️ 조작방법</h3>
+    <div style="color:rgba(150,200,255,0.6); font-size:10px; line-height:1.8;">
+      드래그: 회전<br>
+      스크롤: 줌인/아웃<br>
+      우클릭 드래그: 이동<br>
+      층 버튼: 층별 보기
+    </div>
+  </div>
+
+  <div id="floor-panel">
+    <button class="floor-btn" onclick="showFloor('all')">
+      <div class="floor-name">🏛️ 전체보기</div>
+      <div class="floor-desc">All Floors</div>
+    </button>
+    <button class="floor-btn" onclick="showFloor('g4')">
+      <div class="floor-name">지상 4층</div>
+      <div class="floor-desc">🙏 예배당</div>
+    </button>
+    <button class="floor-btn" onclick="showFloor('g3')">
+      <div class="floor-name">지상 3층</div>
+      <div class="floor-desc">🏠 사택</div>
+    </button>
+    <button class="floor-btn" onclick="showFloor('g2')">
+      <div class="floor-name">지상 2층</div>
+      <div class="floor-desc">🎭 다용도실</div>
+    </button>
+    <button class="floor-btn" onclick="showFloor('g1')">
+      <div class="floor-name">지상 1층</div>
+      <div class="floor-desc">🚪 로비/입구</div>
+    </button>
+    <button class="floor-btn" onclick="showFloor('b1')">
+      <div class="floor-name">지하 1층</div>
+      <div class="floor-desc">☕ 카페/주차</div>
+    </button>
+    <button class="floor-btn" onclick="showFloor('b2')">
+      <div class="floor-name">지하 2층</div>
+      <div class="floor-desc">🚗 주차장</div>
+    </button>
+  </div>
+
+  <div id="floor-info">
+    <h2>🏛️ 전체 건물 뷰</h2>
+    <p>마우스로 회전하거나 층 버튼을 클릭하세요</p>
+  </div>
+
+  <div id="controls">
+    <button class="ctrl-btn" onclick="toggleAnimation()">⏸ 자동회전</button>
+    <button class="ctrl-btn" onclick="resetCamera()">🎯 초기화</button>
+    <button class="ctrl-btn" onclick="toggleWireframe()">📐 와이어프레임</button>
+    <button class="ctrl-btn" onclick="toggleXray()">🔍 X-Ray 모드</button>
+  </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+let scene, camera, renderer, controls;
+let building = {};
+let autoRotate = true;
+let wireframeMode = false;
+let xrayMode = false;
+let currentFloor = 'all';
+let mouse = { x: 0, y: 0, down: false, button: 0 };
+let lastMouse = { x: 0, y: 0 };
+let cameraState = { theta: 0.5, phi: 0.8, radius: 80, target: { x: 0, y: 8, z: 0 } };
+let animFrameId;
+
+const FLOOR_INFO = {
+  'all': { name: '🏛️ 전체 건물 뷰', desc: '마우스로 회전하거나 층 버튼을 클릭하세요' },
+  'g4': { name: '지상 4층 · 예배당', desc: '대예배실 · 강단 · 성가대석 · 십자가 타워' },
+  'g3': { name: '지상 3층 · 사택', desc: '목사관 · 거실 · 침실 · 주방 · 서재' },
+  'g2': { name: '지상 2층 · 다용도실', desc: '소예배실 · 교육실 · 회의실 · 친교실' },
+  'g1': { name: '지상 1층 · 로비', desc: '메인 입구 · 안내데스크 · 로비 · 화장실' },
+  'b1': { name: '지하 1층 · 카페 & 주차', desc: '카페테리아 · 친교공간 · 주차장 50대' },
+  'b2': { name: '지하 2층 · 주차장', desc: '지하주차장 100대 · 기계실 · 전기실' },
+};
+
+const FLOOR_COLORS = {
+  'b2': 0x1a2440,
+  'b1': 0x1e3460,
+  'g1': 0x2a4a7f,
+  'g2': 0x3060a0,
+  'g3': 0x3a78c0,
+  'g4': 0x4a90d9,
+  'roof': 0x5aa0e8,
+  'cross': 0xffd700,
+  'window': 0x88ccff,
+  'door': 0x8b4513,
+};
+
+init();
+animate();
+
+function init() {
+  scene = new THREE.Scene();
+  scene.background = new THREE.Color(0x050a18);
+  scene.fog = new THREE.FogExp2(0x050a18, 0.008);
+
+  camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 1000);
+  updateCameraPosition();
+
+  renderer = new THREE.WebGLRenderer({ canvas: document.getElementById('canvas'), antialias: true });
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  renderer.setPixelRatio(window.devicePixelRatio);
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+
+  setupLights();
+  createGround();
+  createBuilding();
+  createEnvironment();
+  setupControls();
+  window.addEventListener('resize', onResize);
+
+  setTimeout(() => {
+    document.getElementById('loading').style.opacity = '0';
+    setTimeout(() => document.getElementById('loading').style.display = 'none', 500);
+  }, 1600);
+}
+
+function setupLights() {
+  const ambient = new THREE.AmbientLight(0x334466, 0.8);
+  scene.add(ambient);
+
+  const sun = new THREE.DirectionalLight(0xffeedd, 1.2);
+  sun.position.set(50, 80, 30);
+  sun.castShadow = true;
+  sun.shadow.mapSize.width = 2048;
+  sun.shadow.mapSize.height = 2048;
+  sun.shadow.camera.near = 0.5;
+  sun.shadow.camera.far = 300;
+  sun.shadow.camera.left = -80;
+  sun.shadow.camera.right = 80;
+  sun.shadow.camera.top = 80;
+  sun.shadow.camera.bottom = -80;
+  scene.add(sun);
+
+  const fill = new THREE.DirectionalLight(0x4488cc, 0.5);
+  fill.position.set(-30, 40, -20);
+  scene.add(fill);
+
+  const point1 = new THREE.PointLight(0x6699ff, 1.5, 60);
+  point1.position.set(0, 30, 0);
+  scene.add(point1);
+
+  // Golden cross light
+  const crossLight = new THREE.PointLight(0xffd700, 2, 30);
+  crossLight.position.set(0, 38, 0);
+  scene.add(crossLight);
+}
+
+function createGround() {
+  // Ground plane
+  const groundGeo = new THREE.PlaneGeometry(300, 300);
+  const groundMat = new THREE.MeshLambertMaterial({ color: 0x0d1425 });
+  const ground = new THREE.Mesh(groundGeo, groundMat);
+  ground.rotation.x = -Math.PI / 2;
+  ground.position.y = -8;
+  ground.receiveShadow = true;
+  scene.add(ground);
+
+  // Grid
+  const grid = new THREE.GridHelper(200, 40, 0x1a3060, 0x0d1a30);
+  grid.position.y = -7.9;
+  scene.add(grid);
+
+  // Site boundary (700평 ≈ 2314m² → roughly 48m x 48m)
+  const siteGeo = new THREE.PlaneGeometry(48, 48);
+  const siteMat = new THREE.MeshLambertMaterial({ color: 0x0d2040, transparent: true, opacity: 0.6 });
+  const site = new THREE.Mesh(siteGeo, siteMat);
+  site.rotation.x = -Math.PI / 2;
+  site.position.y = -7.8;
+  scene.add(site);
+
+  // Site boundary outline
+  const edges = new THREE.EdgesGeometry(new THREE.BoxGeometry(48, 0.1, 48));
+  const edgeMat = new THREE.LineBasicMaterial({ color: 0x3060a0, linewidth: 2 });
+  const edgeLine = new THREE.LineSegments(edges, edgeMat);
+  edgeLine.position.y = -7.8;
+  scene.add(edgeLine);
+
+  // Parking area lines outside
+  for (let i = -20; i <= 20; i += 4) {
+    const lineGeo = new THREE.BufferGeometry().setFromPoints([
+      new THREE.Vector3(i, -7.75, 26), new THREE.Vector3(i, -7.75, 38)
+    ]);
+    const line = new THREE.Line(lineGeo, new THREE.LineBasicMaterial({ color: 0x1a3055 }));
+    scene.add(line);
+  }
+}
+
+function makeMat(color, opacity = 1, emissive = 0x000000) {
+  return new THREE.MeshPhongMaterial({
+    color, emissive, shininess: 60,
+    transparent: opacity < 1,
+    opacity,
+    side: THREE.DoubleSide,
+  });
+}
+
+function addLabel(text, position, color = 0xffffff) {
+  // Labels are handled via HTML overlay
+}
+
+function createFloorSlab(y, width, depth, height, color, name) {
+  const geo = new THREE.BoxGeometry(width, height, depth);
+  const mat = makeMat(color);
+  const mesh = new THREE.Mesh(geo, mat);
+  mesh.position.set(0, y, 0);
+  mesh.castShadow = true;
+  mesh.receiveShadow = true;
+  mesh.userData.floor = name;
+  scene.add(mesh);
+  return mesh;
+}
+
+function createWindows(floorY, width, depth, floorName, color = 0x88aadd) {
+  const winMat = new THREE.MeshPhongMaterial({
+    color, emissive: 0x112233, shininess: 200,
+    transparent: true, opacity: 0.7
+  });
+  const wins = [];
+  // Front & back windows
+  for (let x = -width/2 + 3; x < width/2 - 1; x += 5) {
+    [-depth/2 - 0.1, depth/2 + 0.1].forEach((z, i) => {
+      const wGeo = new THREE.BoxGeometry(3, 1.8, 0.15);
+      const w = new THREE.Mesh(wGeo, winMat);
+      w.position.set(x + 1.5, floorY + 0.8, z);
+      w.userData.floor = floorName;
+      scene.add(w);
+      wins.push(w);
+    });
+  }
+  // Side windows
+  for (let z = -depth/2 + 3; z < depth/2 - 1; z += 5) {
+    [-width/2 - 0.1, width/2 + 0.1].forEach((x) => {
+      const wGeo = new THREE.BoxGeometry(0.15, 1.8, 3);
+      const w = new THREE.Mesh(wGeo, winMat);
+      w.position.set(x, floorY + 0.8, z + 1.5);
+      w.userData.floor = floorName;
+      scene.add(w);
+      wins.push(w);
+    });
+  }
+  return wins;
+}
+
+function createBuilding() {
+  const W = 36, D = 28; // Building footprint
+  const FH = 4; // Floor height
+
+  // ── B2 지하2층 (주차장) ──
+  building.b2 = [];
+  const b2 = createFloorSlab(-6, W, D, FH - 0.3, FLOOR_COLORS.b2, 'b2');
+  building.b2.push(b2);
+  // Parking stripes
+  for (let x = -W/2 + 3; x < W/2; x += 4) {
+    const lineGeo = new THREE.BufferGeometry().setFromPoints([
+      new THREE.Vector3(x, -4.0, -D/2+1), new THREE.Vector3(x, -4.0, D/2-1)
+    ]);
+    const l = new THREE.Line(lineGeo, new THREE.LineBasicMaterial({ color: 0x334466 }));
+    l.userData.floor = 'b2';
+    scene.add(l);
+    building.b2.push(l);
+  }
+
+  // ── B1 지하1층 (카페+주차) ──
+  building.b1 = [];
+  const b1 = createFloorSlab(-2, W, D, FH - 0.3, FLOOR_COLORS.b1, 'b1');
+  building.b1.push(b1);
+  // Cafe area (left half)
+  const cafeGeo = new THREE.BoxGeometry(W/2 - 1, 0.1, D - 2);
+  const cafeMat = new THREE.MeshPhongMaterial({ color: 0x5c3a1e, transparent: true, opacity: 0.4 });
+  const cafe = new THREE.Mesh(cafeGeo, cafeMat);
+  cafe.position.set(-W/4, -0.1, 0);
+  cafe.userData.floor = 'b1';
+  scene.add(cafe);
+  building.b1.push(cafe);
+  // Cafe counter
+  const counterGeo = new THREE.BoxGeometry(8, 0.8, 1.5);
+  const counter = new THREE.Mesh(counterGeo, makeMat(0x8b6914));
+  counter.position.set(-W/4, 0.2, -D/2 + 3);
+  counter.userData.floor = 'b1';
+  scene.add(counter);
+  building.b1.push(counter);
+
+  // ── G1 지상1층 (로비) ──
+  building.g1 = [];
+  const g1 = createFloorSlab(2, W, D, FH - 0.3, FLOOR_COLORS.g1, 'g1');
+  building.g1.push(g1);
+  // Main entrance columns
+  for (let x = -6; x <= 6; x += 6) {
+    const colGeo = new THREE.CylinderGeometry(0.5, 0.6, 5, 8);
+    const col = new THREE.Mesh(colGeo, makeMat(0x3a5a8a));
+    col.position.set(x, 4.5, -D/2 - 0.5);
+    col.userData.floor = 'g1';
+    scene.add(col);
+    building.g1.push(col);
+  }
+  // Main door
+  const doorGeo = new THREE.BoxGeometry(4, 3, 0.2);
+  const door = new THREE.Mesh(doorGeo, makeMat(FLOOR_COLORS.door));
+  door.position.set(0, 3, -D/2 - 0.2);
+  door.userData.floor = 'g1';
+  scene.add(door);
+  building.g1.push(door);
+  // Lobby windows
+  const g1wins = createWindows(2, W, D, 'g1', 0x99bbdd);
+  building.g1.push(...g1wins);
+
+  // ── G2 지상2층 (다용도실) ──
+  building.g2 = [];
+  const g2 = createFloorSlab(6, W, D, FH - 0.3, FLOOR_COLORS.g2, 'g2');
+  building.g2.push(g2);
+  // Room dividers
+  [0].forEach(x => {
+    const divGeo = new THREE.BoxGeometry(0.3, 3, D - 2);
+    const div = new THREE.Mesh(divGeo, makeMat(0x4070a0));
+    div.position.set(x, 7.5, 0);
+    div.userData.floor = 'g2';
+    scene.add(div);
+    building.g2.push(div);
+  });
+  const g2wins = createWindows(6, W, D, 'g2', 0xaaccee);
+  building.g2.push(...g2wins);
+
+  // ── G3 지상3층 (사택) ──
+  building.g3 = [];
+  const g3 = createFloorSlab(10, W * 0.85, D * 0.85, FH - 0.3, FLOOR_COLORS.g3, 'g3');
+  building.g3.push(g3);
+  // Balcony
+  const balcGeo = new THREE.BoxGeometry(12, 0.3, 3);
+  const balc = new THREE.Mesh(balcGeo, makeMat(0x5090c0));
+  balc.position.set(0, 8.35, -D/2 + 1);
+  balc.userData.floor = 'g3';
+  scene.add(balc);
+  building.g3.push(balc);
+  // Balcony railing
+  const railGeo = new THREE.BoxGeometry(12, 1, 0.1);
+  const rail = new THREE.Mesh(railGeo, makeMat(0x60a0d0, 0.6));
+  rail.position.set(0, 9, -D/2 - 0.5);
+  rail.userData.floor = 'g3';
+  scene.add(rail);
+  building.g3.push(rail);
+  const g3wins = createWindows(10, W * 0.85, D * 0.85, 'g3', 0xbbddff);
+  building.g3.push(...g3wins);
+
+  // ── G4 지상4층 (예배당) ──
+  building.g4 = [];
+  const g4 = createFloorSlab(15, W * 0.9, D * 0.9, FH + 0.5, FLOOR_COLORS.g4, 'g4');
+  building.g4.push(g4);
+  // Large arched windows for sanctuary
+  const archMat = new THREE.MeshPhongMaterial({ color: 0xaaddff, emissive: 0x223344, shininess: 200, transparent: true, opacity: 0.75 });
+  for (let x = -10; x <= 10; x += 10) {
+    const archGeo = new THREE.BoxGeometry(4, 5, 0.2);
+    const arch = new THREE.Mesh(archGeo, archMat);
+    arch.position.set(x, 16.5, -D * 0.45 - 0.1);
+    arch.userData.floor = 'g4';
+    scene.add(arch);
+    building.g4.push(arch);
+  }
+  // Steeple/Tower base
+  const towerGeo = new THREE.BoxGeometry(8, 6, 8);
+  const tower = new THREE.Mesh(towerGeo, makeMat(0x5aaae0));
+  tower.position.set(0, 22, 0);
+  tower.userData.floor = 'g4';
+  scene.add(tower);
+  building.g4.push(tower);
+
+  // Pyramid roof on tower
+  const roofGeo = new THREE.ConeGeometry(6.5, 5, 4);
+  const roofMat = makeMat(0x2a5090);
+  const roof = new THREE.Mesh(roofGeo, roofMat);
+  roof.position.set(0, 27.5, 0);
+  roof.rotation.y = Math.PI / 4;
+  roof.userData.floor = 'g4';
+  scene.add(roof);
+  building.g4.push(roof);
+
+  // Main roof (flat with slight slope)
+  const mainRoofGeo = new THREE.BoxGeometry(W * 0.9 + 1, 0.5, D * 0.9 + 1);
+  const mainRoof = new THREE.Mesh(mainRoofGeo, makeMat(0x3060a0));
+  mainRoof.position.set(0, 17.8, 0);
+  mainRoof.userData.floor = 'g4';
+  scene.add(mainRoof);
+  building.g4.push(mainRoof);
+
+  // ── CROSS (십자가) ──
+  building.cross = [];
+  const crossMat = new THREE.MeshPhongMaterial({ color: 0xffd700, emissive: 0xaa7700, shininess: 300 });
+  const crossV = new THREE.Mesh(new THREE.BoxGeometry(0.6, 5, 0.6), crossMat);
+  crossV.position.set(0, 32.5, 0);
+  crossV.userData.floor = 'g4';
+  scene.add(crossV);
+  building.cross.push(crossV);
+
+  const crossH = new THREE.Mesh(new THREE.BoxGeometry(3, 0.6, 0.6), crossMat);
+  crossH.position.set(0, 33.5, 0);
+  crossH.userData.floor = 'g4';
+  scene.add(crossH);
+  building.cross.push(crossH);
+
+  // Cross glow sphere
+  const glowGeo = new THREE.SphereGeometry(1.5, 16, 16);
+  const glowMat = new THREE.MeshBasicMaterial({ color: 0xffd700, transparent: true, opacity: 0.15 });
+  const glow = new THREE.Mesh(glowGeo, glowMat);
+  glow.position.set(0, 33, 0);
+  scene.add(glow);
+  building.cross.push(glow);
+
+  // Add all to g4
+  building.g4.push(...building.cross);
+
+  // ── WALLS (exterior shell) ──
+  building.walls = [];
+  // Front facade accent
+  const facadeGeo = new THREE.BoxGeometry(W + 0.5, 18, 0.3);
+  const facadeMat = new THREE.MeshPhongMaterial({ color: 0x2a4070, transparent: true, opacity: 0.3 });
+  const facade = new THREE.Mesh(facadeGeo, facadeMat);
+  facade.position.set(0, 5, -D/2 - 0.3);
+  scene.add(facade);
+  building.walls.push(facade);
+}
+
+function createEnvironment() {
+  // Trees
+  const treePositions = [
+    [-28, -7.5, -15], [-28, -7.5, 5], [-28, -7.5, 20],
+    [28, -7.5, -15], [28, -7.5, 5], [28, -7.5, 20],
+    [-15, -7.5, 28], [0, -7.5, 30], [15, -7.5, 28],
+  ];
+  treePositions.forEach(([x, y, z]) => {
+    const trunk = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.3, 0.4, 3, 6),
+      new THREE.MeshLambertMaterial({ color: 0x4a3020 })
+    );
+    trunk.position.set(x, y + 1.5, z);
+    scene.add(trunk);
+
+    const foliage = new THREE.Mesh(
+      new THREE.SphereGeometry(2.5 + Math.random(), 8, 6),
+      new THREE.MeshLambertMaterial({ color: 0x1a4a20 })
+    );
+    foliage.position.set(x, y + 5 + Math.random(), z);
+    scene.add(foliage);
+  });
+
+  // Stars
+  const starGeo = new THREE.BufferGeometry();
+  const starVerts = [];
+  for (let i = 0; i < 1500; i++) {
+    starVerts.push(
+      (Math.random() - 0.5) * 600,
+      Math.random() * 200 + 20,
+      (Math.random() - 0.5) * 600
+    );
+  }
+  starGeo.setAttribute('position', new THREE.Float32BufferAttribute(starVerts, 3));
+  const stars = new THREE.Points(starGeo, new THREE.PointsMaterial({ color: 0xffffff, size: 0.4, transparent: true, opacity: 0.7 }));
+  scene.add(stars);
+
+  // Pathway
+  const pathGeo = new THREE.BoxGeometry(6, 0.1, 20);
+  const pathMat = new THREE.MeshLambertMaterial({ color: 0x1a2840 });
+  const path = new THREE.Mesh(pathGeo, pathMat);
+  path.position.set(0, -7.85, -24);
+  scene.add(path);
+}
+
+function setupControls() {
+  const canvas = document.getElementById('canvas');
+
+  canvas.addEventListener('mousedown', (e) => {
+    mouse.down = true;
+    mouse.button = e.button;
+    lastMouse.x = e.clientX;
+    lastMouse.y = e.clientY;
+    autoRotate = false;
+  });
+
+  canvas.addEventListener('mousemove', (e) => {
+    if (!mouse.down) return;
+    const dx = e.clientX - lastMouse.x;
+    const dy = e.clientY - lastMouse.y;
+    lastMouse.x = e.clientX;
+    lastMouse.y = e.clientY;
+
+    if (mouse.button === 0) {
+      cameraState.theta -= dx * 0.008;
+      cameraState.phi = Math.max(0.1, Math.min(1.5, cameraState.phi - dy * 0.008));
+    } else if (mouse.button === 2) {
+      const right = Math.cos(cameraState.theta);
+      const forward = -Math.sin(cameraState.theta);
+      cameraState.target.x -= dx * 0.08 * right;
+      cameraState.target.z -= dx * 0.08 * forward;
+      cameraState.target.y += dy * 0.08;
+    }
+    updateCameraPosition();
+  });
+
+  canvas.addEventListener('mouseup', () => { mouse.down = false; });
+  canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+
+  canvas.addEventListener('wheel', (e) => {
+    cameraState.radius = Math.max(15, Math.min(180, cameraState.radius + e.deltaY * 0.05));
+    updateCameraPosition();
+  });
+
+  // Touch
+  let lastTouch = null;
+  canvas.addEventListener('touchstart', (e) => {
+    lastTouch = { x: e.touches[0].clientX, y: e.touches[0].clientY };
+    autoRotate = false;
+  });
+  canvas.addEventListener('touchmove', (e) => {
+    e.preventDefault();
+    const dx = e.touches[0].clientX - lastTouch.x;
+    const dy = e.touches[0].clientY - lastTouch.y;
+    cameraState.theta -= dx * 0.008;
+    cameraState.phi = Math.max(0.1, Math.min(1.5, cameraState.phi - dy * 0.008));
+    lastTouch = { x: e.touches[0].clientX, y: e.touches[0].clientY };
+    updateCameraPosition();
+  }, { passive: false });
+}
+
+function updateCameraPosition() {
+  const { theta, phi, radius, target } = cameraState;
+  camera.position.x = target.x + radius * Math.sin(phi) * Math.sin(theta);
+  camera.position.y = target.y + radius * Math.cos(phi);
+  camera.position.z = target.z + radius * Math.sin(phi) * Math.cos(theta);
+  camera.lookAt(target.x, target.y, target.z);
+}
+
+// Floor visibility and camera target
+const floorTargets = {
+  'all': { y: 8, r: 80, phi: 0.8 },
+  'b2': { y: -6, r: 50, phi: 1.1 },
+  'b1': { y: -2, r: 50, phi: 1.0 },
+  'g1': { y: 2, r: 50, phi: 1.0 },
+  'g2': { y: 6, r: 50, phi: 0.9 },
+  'g3': { y: 10, r: 50, phi: 0.85 },
+  'g4': { y: 20, r: 55, phi: 0.75 },
+};
+
+function showFloor(floor) {
+  currentFloor = floor;
+  document.querySelectorAll('.floor-btn').forEach(b => b.classList.remove('active'));
+  event.target.closest('.floor-btn').classList.add('active');
+
+  const info = FLOOR_INFO[floor];
+  document.querySelector('#floor-info h2').textContent = info.name;
+  document.querySelector('#floor-info p').textContent = info.desc;
+
+  const allFloors = ['b2', 'b1', 'g1', 'g2', 'g3', 'g4', 'walls', 'cross'];
+
+  allFloors.forEach(f => {
+    if (!building[f]) return;
+    const visible = floor === 'all' || f === floor || (floor === 'g4' && f === 'cross');
+    const opacity = floor === 'all' ? 1 : (visible ? 1 : 0.08);
+    building[f].forEach(mesh => {
+      if (mesh.material) {
+        mesh.material.transparent = opacity < 1;
+        mesh.material.opacity = opacity;
+        mesh.visible = opacity > 0.01;
+      }
+    });
+  });
+
+  // Camera animation
+  const t = floorTargets[floor] || floorTargets['all'];
+  const startY = cameraState.target.y;
+  const startR = cameraState.radius;
+  const startPhi = cameraState.phi;
+  const dur = 60;
+  let frame = 0;
+
+  function animCam() {
+    frame++;
+    const p = Math.min(frame / dur, 1);
+    const ease = 1 - Math.pow(1 - p, 3);
+    cameraState.target.y = startY + (t.y - startY) * ease;
+    cameraState.radius = startR + (t.r - startR) * ease;
+    cameraState.phi = startPhi + (t.phi - startPhi) * ease;
+    updateCameraPosition();
+    if (frame < dur) requestAnimationFrame(animCam);
+  }
+  animCam();
+}
+
+function toggleAnimation() {
+  autoRotate = !autoRotate;
+  document.querySelector('.ctrl-btn').textContent = autoRotate ? '⏸ 자동회전' : '▶ 자동회전';
+}
+
+function resetCamera() {
+  cameraState = { theta: 0.5, phi: 0.8, radius: 80, target: { x: 0, y: 8, z: 0 } };
+  updateCameraPosition();
+  autoRotate = true;
+  currentFloor = 'all';
+  const allFloors = ['b2', 'b1', 'g1', 'g2', 'g3', 'g4', 'walls', 'cross'];
+  allFloors.forEach(f => {
+    if (!building[f]) return;
+    building[f].forEach(mesh => {
+      if (mesh.material) { mesh.material.opacity = 1; mesh.visible = true; }
+    });
+  });
+  document.querySelectorAll('.floor-btn').forEach(b => b.classList.remove('active'));
+  document.querySelector('#floor-info h2').textContent = '🏛️ 전체 건물 뷰';
+  document.querySelector('#floor-info p').textContent = '마우스로 회전하거나 층 버튼을 클릭하세요';
+}
+
+function toggleWireframe() {
+  wireframeMode = !wireframeMode;
+  scene.traverse(obj => {
+    if (obj.isMesh && obj.material) {
+      if (Array.isArray(obj.material)) {
+        obj.material.forEach(m => m.wireframe = wireframeMode);
+      } else {
+        obj.material.wireframe = wireframeMode;
+      }
+    }
+  });
+}
+
+function toggleXray() {
+  xrayMode = !xrayMode;
+  const allFloors = ['b2', 'b1', 'g1', 'g2', 'g3', 'g4', 'walls'];
+  allFloors.forEach(f => {
+    if (!building[f]) return;
+    building[f].forEach(mesh => {
+      if (mesh.isMesh && mesh.material) {
+        mesh.material.transparent = xrayMode;
+        mesh.material.opacity = xrayMode ? 0.35 : 1;
+      }
+    });
+  });
+}
+
+function onResize() {
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+}
+
+let t = 0;
+function animate() {
+  animFrameId = requestAnimationFrame(animate);
+  t += 0.01;
+
+  if (autoRotate) {
+    cameraState.theta += 0.003;
+    updateCameraPosition();
+  }
+
+  // Animate cross glow
+  if (building.cross && building.cross[2]) {
+    building.cross[2].material.opacity = 0.1 + 0.1 * Math.sin(t * 2);
+  }
+
+  renderer.render(scene, camera);
+}
+</script>
+</body>
+</html>
